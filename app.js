@@ -3,7 +3,7 @@
    Honorários de projeto (descontos, proposta, pagamentos e recibos), estrutura em betão por traço,
    alvenaria por tipo de bloco, portas e janelas, materiais por piso e mão de obra em meticais.
    Dados no próprio aparelho; exportar/importar para partilhar. */
-const VERSAO = '0.5.0';
+const VERSAO = '0.6.0';
 const KEY = 'pcorc.v1';
 const LOGO_PADRAO = 'icons/logo-empresa.webp'; // logotipo da 301 Group, usado quando não há outro carregado
 let S;            // estado
@@ -218,8 +218,17 @@ function estadoSync() {
     else if (e.pend || !e.verificado) { cls = 'pend'; txt = 'A sincronizar…'; }
     else { cls = 'ok'; txt = 'Sincronizado'; }
   }
-  el.className = 'sync ' + cls; el.querySelector('span').textContent = txt;
-  if (route()[0] === 'conta') renderRemoto();
+  el.className = 'sync ' + cls + (e.email ? '' : ' anon'); el.querySelector('span').textContent = txt;
+  if (route()[0] === 'conta' || precisaEntrar() !== ultimoPedido) renderRemoto();
+}
+// Ao abrir o app sem sessão iniciada, mostra primeiro o ecrã de entrada (pode continuar sem conta neste aparelho)
+const SEM_CONTA = 'pcorc.semConta';
+let ultimoPedido = false;
+function semContaEscolhido() { try { return localStorage.getItem(SEM_CONTA) === '1'; } catch (e) { return false; } }
+function precisaEntrar() {
+  const Y = window.SYNC; if (!Y || !Y.estado) return false;
+  const e = Y.estado();
+  return !!(e.authPronto && !e.email && !e.falhou && !semContaEscolhido());
 }
 window.APP = {
   S: () => S,
@@ -470,6 +479,8 @@ function render() {
   } else if (v === 'precos') html = vPrecos();
   else if (v === 'definicoes') html = vDef();
   else if (v === 'conta') html = vConta();
+  ultimoPedido = precisaEntrar();
+  if (ultimoPedido && v !== 'conta') html = vConta(true);
   else html = vObras();
   $('#app').innerHTML = html;
   refresh(); hidratarImgs();
@@ -545,7 +556,7 @@ function vRapida(i) {
     <label class="f full"><span>Notas (opcional)</span><textarea data-b="${P}.proposta.notas" rows="2">${esc(Pr.notas)}</textarea></label></div>`, false)}
   </section>
   <section class="box res"><small>Honorários do projeto</small><b class="big" data-o="hTot"></b><div data-oh="hTab"></div>
-  <div class="row" style="margin-top:16px"><a class="btn" href="#/obra/${o.id}/propdoc" data-act="abrirProposta">Ver proposta (PDF)</a><button class="btn sec" data-act="partilharProposta">Enviar pelo WhatsApp</button></div></section>
+  <div class="row" style="margin-top:16px"><button class="btn" data-act="pdfProposta">Enviar proposta em PDF</button><a class="btn sec" href="#/obra/${o.id}/propdoc" data-act="abrirProposta">Ver proposta</a></div></section>
   ${secPagamentos(o, P, 'Quando o cliente pagar o sinal ou o valor total, toque em «+ Registar pagamento» e depois em «Ver recibo» para o entregar.')}
   ${secImagens(o)}
   <div class="row end"><a class="btn sec" href="#/obra/${o.id}/dados">Fazer também o orçamento da obra</a><button class="btn danger" data-act="apagarObra">Apagar proposta</button></div>`;
@@ -559,7 +570,7 @@ function secPagamentos(o, P, intro) {
   <p class="muted small">${intro || 'Registe cada pagamento do cliente (sinal, prestações, pagamento final). Cada pagamento tem o seu recibo, com número próprio, que pode imprimir, guardar em PDF ou enviar.'}</p>
   <div class="totals" style="margin-bottom:12px"><div><small>Valor do projeto</small><b data-o="rProj"></b></div><div><small>Já pago</small><b data-o="rPago"></b></div><div><small>Em falta</small><b data-o="rFalta" style="color:var(--blue)"></b></div></div>
   ${o.pagamentos.length ? `<div class="tw"><table><thead><tr><th>Recibo nº</th><th></th><th>Data</th><th>Descrição</th><th>Valor (MT)</th><th>Forma</th><th>Referência</th><th></th></tr></thead><tbody>
-  ${o.pagamentos.map((p, j) => { const Q = `${P}.pagamentos.${j}`; return `<tr><td>${p.numero ? `<b>${esc(p.numero)}</b>` : '<span class="muted small" title="Recebe o número quando houver internet">provisório</span>'}</td><td><a class="btn sec sm0" href="#/obra/${o.id}/recibo/${p.id}">Ver recibo</a></td><td><input type="date" data-b="${Q}.data" value="${esc(p.data)}"></td><td>${inp(Q + '.desc', { num: false, cls: 'w-n', ph: 'Ex.: Sinal (50 %)' })}</td><td>${inp(Q + '.valor', { cls: 'w-d' })}</td><td>${sel(Q + '.forma', FORMAS.map(x => [x, x]))}</td><td>${inp(Q + '.ref', { num: false, cls: 'w-p', ph: 'Opcional' })}</td><td><button class="ic" data-act="delPag" data-id="${p.id}" aria-label="Apagar pagamento">×</button></td></tr>`; }).join('')}
+  ${o.pagamentos.map((p, j) => { const Q = `${P}.pagamentos.${j}`; return `<tr><td>${p.numero ? `<b>${esc(p.numero)}</b>` : '<span class="muted small" title="Recebe o número quando houver internet">provisório</span>'}</td><td style="white-space:nowrap"><button class="btn sm0" data-act="pdfRecibo" data-id="${p.id}">Enviar PDF</button> <a class="btn sec sm0" href="#/obra/${o.id}/recibo/${p.id}">Ver recibo</a></td><td><input type="date" data-b="${Q}.data" value="${esc(p.data)}"></td><td>${inp(Q + '.desc', { num: false, cls: 'w-n', ph: 'Ex.: Sinal (50 %)' })}</td><td>${inp(Q + '.valor', { cls: 'w-d' })}</td><td>${sel(Q + '.forma', FORMAS.map(x => [x, x]))}</td><td>${inp(Q + '.ref', { num: false, cls: 'w-p', ph: 'Opcional' })}</td><td><button class="ic" data-act="delPag" data-id="${p.id}" aria-label="Apagar pagamento">×</button></td></tr>`; }).join('')}
   </tbody></table></div>` : '<p class="muted">Ainda não há pagamentos.</p>'}
   <button class="btn sm" data-act="addPag">+ Registar pagamento</button>
   <label class="f full" style="margin-top:14px"><span>Texto do recibo: "referente a…"</span><textarea data-b="${P}.descRecibo" placeholder="${esc(descRecibo(o, true))}">${esc(o.descRecibo)}</textarea><small>Vazio = texto automático (mostrado a cinzento).</small></label>
@@ -615,7 +626,7 @@ function vRecibo(o, pid) {
   const p = o.pagamentos.find(x => x.id === pid);
   if (!p) return `<div class="box"><p>Este pagamento já não existe.</p><a class="btn" href="#/obra/${o.id}/dados">Voltar</a></div>`;
   const E = S.cfg.empresa, { h, antes, valor, pagoAte, falta } = contaPag(o, p);
-  return `<div class="bar noprint"><a href="#/obra/${o.id}/${o.rapida ? 'rapida' : 'dados'}" class="btn sec">← Voltar</a><button class="btn" data-act="imprimir">Imprimir / guardar PDF</button><button class="btn sec" data-act="partilharRecibo" data-id="${p.id}">Enviar por WhatsApp / email</button></div>
+  return `<div class="bar noprint"><a href="#/obra/${o.id}/${o.rapida ? 'rapida' : 'dados'}" class="btn sec">← Voltar</a><button class="btn" data-act="pdfRecibo" data-id="${p.id}">Enviar PDF (WhatsApp, email…)</button><button class="btn sec" data-act="imprimir">Imprimir</button><button class="btn sec" data-act="partilharRecibo" data-id="${p.id}">Enviar como texto</button></div>
   ${docAviso()}
   <article class="doc">
     ${docHead('RECIBO', p.numero, p.data)}
@@ -681,20 +692,20 @@ function vProposta(o) {
     </tbody></table>
     <table class="doc-t doc-v"><tbody>
       ${h.desc > 0 ? `<tr><td>Valor do projeto</td><td>${mt(h.antes)}</td></tr><tr><td>Desconto — ${esc(h.dNome)}${h.dPct ? ` (${fmtA(h.dPct)} %)` : ''}</td><td>− ${mt(h.desc)}</td></tr>` : ''}
-      <tr class="s big"><td>Total do projeto</td><td>${mt(h.total)}</td></tr>
+      <tr class="s grande"><td>Total do projeto</td><td>${mt(h.total)}</td></tr>
     </tbody></table>` : '';
   const obra = Pr.obra ? `${sec('Orçamento da obra')}
     <table class="doc-t doc-v"><tbody>
       ${linhasObra(o, r).map(([nm, v]) => `<tr><td>${esc(nm)}</td><td>${mt(v)}</td></tr>`).join('')}
       ${o.iva ? `<tr><td>IVA (${fmt(S.cfg.iva, 0)} %)</td><td>${mt(r.iva)}</td></tr>` : ''}
-      <tr class="s big"><td>Valor da obra${o.iva ? ' (com IVA)' : ''}</td><td>${mt(r.total)}</td></tr>
+      <tr class="s grande"><td>Valor da obra${o.iva ? ' (com IVA)' : ''}</td><td>${mt(r.total)}</td></tr>
       ${r.area > 0 ? `<tr><td>Custo por m² (${fmtA(r.area)} m²)</td><td>${mt(r.porM2)}</td></tr>` : ''}
       ${Pr.prazoObra ? `<tr><td>Prazo da obra</td><td>${esc(Pr.prazoObra)}</td></tr>` : ''}
     </tbody></table>
     ${Pr.quant && r.mat.length ? `<p class="doc-mini"><b>Principais materiais:</b> ${r.mat.map(m => `${esc(m.nome)} ${fmt(m.qtd, m.un === 'un' || m.un === 'sacos' || m.un === 'kg' ? 0 : 2)} ${esc(m.un)}`).join(' · ')}</p>` : ''}
     <p class="doc-mini">Valores estimados com os preços de mercado à data da proposta; podem variar com o preço dos materiais.</p>` : '';
   const imgs = o.imgs;
-  return `<div class="bar noprint"><a href="#/obra/${o.id}/${o.rapida ? 'rapida' : 'proposta'}" class="btn sec">← Voltar</a><button class="btn" data-act="imprimir">Imprimir / guardar PDF</button><button class="btn sec" data-act="partilharProposta">Enviar por WhatsApp / email</button></div>
+  return `<div class="bar noprint"><a href="#/obra/${o.id}/${o.rapida ? 'rapida' : 'proposta'}" class="btn sec">← Voltar</a><button class="btn" data-act="pdfProposta">Enviar PDF (WhatsApp, email…)</button><button class="btn sec" data-act="imprimir">Imprimir</button><button class="btn sec" data-act="partilharProposta">Enviar como texto</button></div>
   ${docAviso()}
   <article class="doc">
     ${docHead('PROPOSTA', Pr.numero, Pr.data)}
@@ -999,20 +1010,23 @@ function vDef() {
 }
 
 /* --- Conta e sincronização --- */
-function vConta() {
+function vConta(boasVindas) {
   const Y = window.SYNC;
-  const topo = `<div class="head"><h1>Conta e sincronização</h1></div>
+  const topo = boasVindas
+    ? `<div class="boas-vindas"><img src="${LOGO_PADRAO}" alt="301 Group"><h1>Bem-vindo ao PC Orçamentos</h1><p class="muted">Entre com a conta do escritório para ver as mesmas obras, propostas e recibos em todos os aparelhos.</p></div>`
+    : `<div class="head"><h1>Conta e sincronização</h1></div>
   ${info('Com a conta, você e o seu sócio veem <b>as mesmas obras, preços e recibos</b> em todos os aparelhos. O programa continua a funcionar sem internet: as alterações ficam guardadas e são enviadas quando a ligação voltar.')}`;
   if (Y === undefined) return topo + '<section class="box"><p class="muted">A preparar a sincronização…</p></section>';
   if (!Y) return topo + '<section class="box"><p>A sincronização ainda não está ligada nesta versão do programa. Por agora, os dados ficam só neste aparelho.</p></section>';
   const e = Y.estado();
   if (e.falhou) return topo + `<section class="box"><p>Não foi possível carregar a sincronização. Abra o programa uma vez com internet.</p><button class="btn" data-act="recarregar">Tentar de novo</button></section>`;
-  if (!e.email) return topo + `<section class="box" style="max-width:460px"><h2>Entrar</h2>
+  if (!e.email) return topo + `<section class="box ${boasVindas ? 'entrar-centro' : ''}" style="max-width:460px"><h2>Entrar</h2>
     <label class="f"><span>Email</span><input id="c-email" type="email" autocomplete="username" inputmode="email"></label>
     <label class="f" style="margin-top:10px"><span>Palavra-passe</span><input id="c-senha" type="password" autocomplete="current-password"></label>
     <p class="err small" id="c-err" hidden></p>
     <div class="row" style="margin-top:14px"><button class="btn" data-act="entrar">Entrar</button><button class="link" data-act="recuperar">Esqueci-me da palavra-passe</button></div>
-    <p class="muted small" style="margin-top:14px">As contas do escritório são criadas pelo administrador; não há registo aberto ao público.</p></section>`;
+    <p class="muted small" style="margin-top:14px">As contas do escritório são criadas pelo administrador; não há registo aberto ao público.</p>
+    ${boasVindas ? '<p style="margin-top:14px"><button class="link" data-act="semConta">Continuar sem conta neste aparelho</button></p>' : ''}</section>`;
   const nObras = S.obras.length;
   const est = e.erro ? `<span class="err">${esc(e.erro)}</span>` : !e.online ? 'Sem internet — as alterações ficam guardadas e são enviadas quando a ligação voltar.' : (e.pend || !e.verificado) ? 'A sincronizar…' : 'Tudo sincronizado.';
   return topo + `<section class="box"><h2>Ligado</h2>
@@ -1183,6 +1197,65 @@ function textoProposta(o) {
   if (E.tel || E.email) L.push('', [E.tel, E.email].filter(Boolean).join(' · '));
   return L.join('\n');
 }
+/* ---------- PDF verdadeiro (recibo e proposta) para enviar pelo WhatsApp ---------- */
+function carregarScript(src) {
+  if (document.querySelector(`script[src="${src}"]`)) return Promise.resolve();
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Não foi possível carregar o gerador de PDF.')); document.head.appendChild(s); });
+}
+const nomeFicheiro = (tipo, numero, cliente) => `${tipo}-${String(numero || 'provisorio').replace(/[^\w-]+/g, '-')}-${String(cliente || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}.pdf`;
+async function criarPDF(html, ficheiro) {
+  await carregarScript('vendor/html2canvas-1.4.1.min.js');
+  await carregarScript('vendor/jspdf-4.2.1.umd.min.js');
+  const palco = document.createElement('div');
+  palco.className = 'pdf-palco'; palco.innerHTML = html; document.body.appendChild(palco);
+  try {
+    for (const el of palco.querySelectorAll('img[data-img]')) {
+      let v = await IMG.get(el.dataset.img);
+      if (!v && sincroniza()) v = await SYNC.imgGet(el.dataset.img);
+      if (v) el.src = v; else if (!el.dataset.padrao) (el.closest('figure') || el).remove();
+    }
+    await Promise.all([...palco.querySelectorAll('img')].map(im => (im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; }))));
+    const art = palco.querySelector('.doc');
+    const K = 2;
+    const canvas = await html2canvas(art, { scale: K, backgroundColor: '#ffffff', logging: false });
+    // pontos onde se pode cortar a página sem partir uma linha a meio
+    const topo = art.getBoundingClientRect().top;
+    const cortes = [...art.querySelectorAll('header, p, h3, tr, li, figure, footer, .doc-imgs')].map(el => Math.round((el.getBoundingClientRect().bottom - topo) * K)).sort((a, b) => a - b);
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    const M = 10, larg = 210 - 2 * M, escala = larg / canvas.width, altPag = Math.floor((297 - 2 * M) / escala);
+    let y = 0, n = 0;
+    while (y < canvas.height - 2) {
+      let fim = Math.min(canvas.height, y + altPag);
+      if (fim < canvas.height) { const c = cortes.filter(b => b > y + altPag * 0.5 && b <= y + altPag).pop(); if (c) fim = c; }
+      const parte = document.createElement('canvas'); parte.width = canvas.width; parte.height = fim - y;
+      const g = parte.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, parte.width, parte.height);
+      g.drawImage(canvas, 0, y, canvas.width, fim - y, 0, 0, canvas.width, fim - y);
+      if (n) pdf.addPage();
+      pdf.addImage(parte.toDataURL('image/jpeg', 0.9), 'JPEG', M, M, larg, (fim - y) * escala);
+      y = fim; n++;
+    }
+    return new File([pdf.output('blob')], ficheiro, { type: 'application/pdf' });
+  } finally { palco.remove(); }
+}
+let pdfPronto = null;
+async function enviarFicheiro(file, texto) {
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: file.name, text: texto }); return; }
+    catch (e) {
+      if (e.name === 'AbortError') return;
+      if (e.name === 'NotAllowedError') { // o telemóvel pede um segundo toque para partilhar
+        pdfPronto = { file, texto };
+        modal(`<h2>PDF pronto</h2><p class="muted">${esc(file.name)}</p><div class="row end"><button class="btn sec" data-act="fecharModal">Fechar</button><button class="btn" data-act="enviarPdfPronto">Enviar PDF</button></div>`);
+        return;
+      }
+    }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+  toast('PDF guardado na pasta de transferências. Anexe-o no WhatsApp.');
+}
+
 async function partilhar(titulo, texto) {
   if (navigator.share) { try { await navigator.share({ title: titulo, text: texto }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(texto); toast('Texto copiado. Cole no WhatsApp ou no email.'); }
@@ -1290,9 +1363,28 @@ document.addEventListener('click', async e => {
       b.disabled = true;
       const r = a === 'entrar' ? await SYNC.entrar(em, pw) : await SYNC.recuperar(em);
       b.disabled = false;
-      if (r) { er.textContent = r; er.hidden = false; } else if (a === 'recuperar') toast('Enviámos um email para mudar a palavra-passe.'); else toast('Bem-vindo! A sincronizar…');
+      if (r) { er.textContent = r; er.hidden = false; } else if (a === 'recuperar') toast('Enviámos um email para mudar a palavra-passe.'); else { toast('Bem-vindo! A sincronizar…'); try { localStorage.removeItem(SEM_CONTA); } catch (_) { } if (route()[0] === 'conta') location.hash = '#/'; else render(); }
       return;
     }
+    case 'pdfRecibo': case 'pdfProposta': {
+      if (a === 'pdfProposta') {
+        if (o.rapida && (!o.cliente || !(+o.honor.area > 0))) { toast('Escreva o nome do cliente e a área a construir.'); return; }
+        if (!o.proposta.numero) { if (sincroniza()) await SYNC.numerarProposta(o.id); else { o.proposta.numero = proximoNum('proposta', 'P-'); saveNow(); } }
+      }
+      const p = a === 'pdfRecibo' ? o.pagamentos.find(x => x.id === b.dataset.id) : null;
+      if (a === 'pdfRecibo' && !p) return;
+      const rot = b.textContent; b.disabled = true; b.textContent = 'A preparar o PDF…';
+      try {
+        const html = p ? vRecibo(o, p.id) : vProposta(o);
+        const file = await criarPDF(html, p ? nomeFicheiro('Recibo', p.numero, o.cliente) : nomeFicheiro('Proposta', o.proposta.numero, o.cliente));
+        const E = S.cfg.empresa;
+        await enviarFicheiro(file, p ? `Recibo Nº ${p.numero || 'provisório'} — ${E.nome}` : `Proposta Nº ${o.proposta.numero || 'provisória'} — ${E.nome}`);
+      } catch (err) { toast(err.message || 'Não foi possível criar o PDF.'); }
+      finally { b.disabled = false; b.textContent = rot; }
+      return;
+    }
+    case 'enviarPdfPronto': { const x = pdfPronto; pdfPronto = null; fecharModal(); if (x) { try { await navigator.share({ files: [x.file], title: x.file.name, text: x.texto }); } catch (_) { } } return; }
+    case 'semConta': try { localStorage.setItem(SEM_CONTA, '1'); } catch (_) { } toast('Pode entrar mais tarde em «Entrar», no topo.'); render(); return;
     case 'sair': if (!confirm('Sair da conta neste aparelho? Os dados ficam guardados aqui, mas deixam de sincronizar.')) return; await SYNC.sair(); render(); return;
     case 'recarregar': location.reload(); return;
     case 'hoje': [...S.precos, ...S.mo, ...S.cfg.blocos].forEach(p => p.data = hoje()); toast('Datas atualizadas.'); break;

@@ -41,7 +41,8 @@ function iniciar(A, U, F) {
   const quem = () => (user && (user.email || user.uid)) || '';
   const avisar = () => APP.estadoSync();
 
-  function estado() { return { configurado: true, email: user && user.email, online: navigator.onLine, pend, pronto: prontoObras, verificado, ultimaSinc, erro }; }
+  let authPronto = false; // já se sabe se há sessão iniciada neste aparelho
+  function estado() { return { configurado: true, authPronto, email: user && user.email, online: navigator.onLine, pend, pronto: prontoObras, verificado, ultimaSinc, erro }; }
 
   function parar() { unsubs.forEach(f => f()); unsubs = []; base = null; prontoObras = prontoCfg = verificado = false; }
   function comecar() {
@@ -210,7 +211,7 @@ function iniciar(A, U, F) {
   async function sair() { await U.signOut(auth); }
   async function recuperar(email) { try { await U.sendPasswordResetEmail(auth, email.trim()); return ''; } catch (e) { return msg(e); } }
 
-  U.onAuthStateChanged(auth, u => { user = u; if (u) comecar(); else parar(); avisar(); });
+  U.onAuthStateChanged(auth, u => { user = u; authPronto = true; if (u) comecar(); else parar(); avisar(); });
   addEventListener('online', () => { avisar(); push(); numerar(); });
   addEventListener('offline', avisar);
 
