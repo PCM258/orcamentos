@@ -3,7 +3,7 @@
    Honorários de projeto (descontos, proposta, pagamentos e recibos), estrutura em betão por traço,
    alvenaria por tipo de bloco, portas e janelas, materiais por piso e mão de obra em meticais.
    Dados no próprio aparelho; exportar/importar para partilhar. */
-const VERSAO = '0.6.0';
+const VERSAO = '0.6.1';
 const KEY = 'pcorc.v1';
 const LOGO_PADRAO = 'icons/logo-empresa.webp'; // logotipo da 301 Group, usado quando não há outro carregado
 let S;            // estado
@@ -448,9 +448,10 @@ const linhas = s => String(s || '').split('\n').map(x => x.replace(/^[\s•\-–
 const ou = (v, d) => (v != null && String(v).trim() !== '') ? v : d;
 
 /* ---------- controlos ---------- */
-function inp(path, { num = true, cls = '', ph = '', id = '', nul = false } = {}) {
+function inp(path, { num = true, cls = '', ph = '', id = '', nul = false, zeroVazio = false } = {}) {
   const v = getP(path);
-  return `<input class="${cls}" data-b="${path}" ${num ? 'data-n inputmode="decimal"' : ''} ${nul ? 'data-z' : ''} value="${esc(num ? numIn(v) : (v ?? ''))}" placeholder="${esc(ph)}" ${id ? `id="${id}"` : ''}>`;
+  const mostra = num ? (zeroVazio && !+v ? '' : numIn(v)) : (v ?? '');
+  return `<input class="${cls}" data-b="${path}" ${num ? 'data-n inputmode="decimal"' : ''} ${nul ? 'data-z' : ''} value="${esc(mostra)}" placeholder="${esc(ph)}" ${id ? `id="${id}"` : ''}>`;
 }
 function sel(path, opts, num = false) {
   const v = String(getP(path));
@@ -479,9 +480,10 @@ function render() {
   } else if (v === 'precos') html = vPrecos();
   else if (v === 'definicoes') html = vDef();
   else if (v === 'conta') html = vConta();
-  ultimoPedido = precisaEntrar();
-  if (ultimoPedido && v !== 'conta') html = vConta(true);
   else html = vObras();
+  // sem sessão iniciada (e sem ter escolhido «sem conta»): mostra primeiro o ecrã de entrada
+  ultimoPedido = precisaEntrar();
+  if (ultimoPedido && v !== 'conta') { outs = null; html = vConta(true); }
   $('#app').innerHTML = html;
   refresh(); hidratarImgs();
 }
@@ -542,7 +544,7 @@ function vRapida(i) {
   </div></section>
   <section class="box"><h2>2. Projeto</h2><div class="grid2">
   ${fld('Tipo de projeto', inp(P + '.nome', { num: false, ph: 'Ex.: Moradia T3' }))}
-  ${fld('Área a construir (m²)', inp(P + '.honor.area', { ph: 'Ex.: 150' }), 'Área de construção de cada casa.')}
+  ${fld('Área a construir (m²)', inp(P + '.honor.area', { ph: 'Ex.: 150', zeroVazio: true }), 'Área de construção de cada casa.')}
   ${fld('Casas iguais (geminadas)', sel(P + '.honor.casas', [1, 2, 3, 4, 5, 6, 8, 10].map(n => [n, n === 1 ? '1 casa' : n + ' casas']), true), `Cada casa a mais paga ${fmt(H.geminada, 0)} % da parte por m².`)}
   ${fld('Serviço', sel(P + '.honor.servico', H.servicos.map(s => [s.id, `${s.nome} (${fmt(s.fator, 0)} %)`])))}
   ${fld('Desconto', sel(P + '.honor.desconto', [['', 'Sem desconto'], ...S.cfg.descontos.map(d => [d.id, `${d.nome} (${fmtA(d.pct)} %)`]), ['outro', 'Outro desconto…']]))}
@@ -616,7 +618,7 @@ function docHead(tipo, numero, data) {
       <div class="doc-c">${[E.nuit && 'NUIT ' + esc(E.nuit), esc(E.tel), esc(E.email), esc(E.morada)].filter(Boolean).join(' · ')}</div></div>
       <div class="doc-n"><span>${tipo}</span><b>Nº ${esc(numero || 'PROVISÓRIO')}</b><small>${fData(data)}</small></div></header>`;
 }
-const docAviso = () => `<p class="muted small noprint">Para enviar em PDF: toque em "Imprimir / guardar PDF" e escolha <b>Guardar como PDF</b> (no iPhone: partilhar → Guardar em Ficheiros). Depois envie o PDF.${S.cfg.empresa.nome ? '' : ' Os dados da sua empresa preenchem-se em <a href="#/definicoes">Definições</a>.'}</p>`;
+const docAviso = () => `<p class="muted small noprint">Toque em <b>Enviar PDF</b>: o programa cria o ficheiro PDF e abre a partilha do telemóvel, onde escolhe o WhatsApp (ou o email) e o cliente.${S.cfg.empresa.nome ? '' : ' Os dados da sua empresa preenchem-se em <a href="#/definicoes">Definições</a>.'}</p>`;
 function contaPag(o, p) {
   const h = honor(o.honor), idx = o.pagamentos.indexOf(p);
   const antes = o.pagamentos.slice(0, idx).reduce((a, x) => a + (+x.valor || 0), 0), valor = +p.valor || 0;
@@ -741,7 +743,7 @@ function tProjeto(o, P) {
   const ds = o.honor.desconto;
   return `${info(`<b>Como se calcula:</b> o valor do projeto depende da <b>área a construir</b>. Soma-se um valor fixo de ${mt0(H.fixo)} com um preço por cada m² (${escTxt}). Casas iguais lado a lado (geminadas) pagam só ${fmt(H.geminada, 0)} % por cada casa a mais. Se o resultado ficar abaixo de ${mt0(H.minimo)}, cobra-se esse mínimo.`)}
   <section class="box"><h2>1. Área e serviço</h2><div class="grid2">
-  ${fld('Área a construir, por casa (m²)', inp(P + '.honor.area'), +o.area ? `<button type="button" class="link" data-act="areaObra">Usar a área da obra (${fmtA(o.area)} m²)</button>` : '')}
+  ${fld('Área a construir, por casa (m²)', inp(P + '.honor.area', { ph: 'Ex.: 150', zeroVazio: true }), +o.area ? `<button type="button" class="link" data-act="areaObra">Usar a área da obra (${fmtA(o.area)} m²)</button>` : '')}
   ${fld('Casas iguais (geminadas)', sel(P + '.honor.casas', [1, 2, 3, 4, 5, 6, 8, 10].map(n => [n, n === 1 ? '1 casa' : n + ' casas']), true), `Cada casa a mais paga ${fmt(H.geminada, 0)} % da parte por m².`)}
   ${fld('Serviço', sel(P + '.honor.servico', H.servicos.map(s => [s.id, `${s.nome} (${fmt(s.fator, 0)} %)`])))}
   </div></section>
