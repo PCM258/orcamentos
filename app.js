@@ -3,7 +3,7 @@
    Honorários de projeto (descontos, proposta, pagamentos e recibos), estrutura em betão por traço,
    alvenaria por tipo de bloco, portas e janelas, materiais por piso e mão de obra em meticais.
    Dados no próprio aparelho; exportar/importar para partilhar. */
-const VERSAO = '0.6.1';
+const VERSAO = '0.6.2';
 const KEY = 'pcorc.v1';
 const LOGO_PADRAO = 'icons/logo-empresa.webp'; // logotipo da 301 Group, usado quando não há outro carregado
 let S;            // estado
@@ -783,7 +783,7 @@ function tEstrutura(o, P) {
     for (const t in TIPOS) { const l = o.elementos.filter(e => e.tipo === t); m['s' + t] = fmt(l.filter(e => e.incluir !== false).reduce((a, e) => a + geomEl(e).vol * (+e.n || 0), 0), 2) + ' m³'; m['g' + t] = tabGrupos(l); }
     return m;
   });
-  const bar = `<div class="bar"><button class="btn" data-act="ifc">Importar IFC do ArchiCAD</button>
+  const bar = `<div class="bar"><button class="btn" data-act="ifc">Importar IFC do ArchiCAD</button><button class="link" data-act="ajudaIfc">Como exportar do ArchiCAD?</button>
     <span class="muted small">Classe para todos:</span>${sel(P + '.classe', classOpts())}<button class="btn sec" data-act="classeTodos">Aplicar a todos</button></div>`;
   const secs = Object.entries(TIPOS).map(([t, d]) => {
     const rows = o.elementos.map((e, j) => [e, j]).filter(([e]) => e.tipo === t);
@@ -828,7 +828,7 @@ function tAlvenaria(o, P) {
   <div class="tw"><table class="grp"><thead><tr><th>Bloco</th><th>Comp. (cm)</th><th>Alt. (cm)</th><th>Esp. (cm)</th><th>Junta (cm)</th><th class="num">Unid./m²</th><th class="num">Área</th><th class="num">Blocos*</th></tr></thead><tbody>
   ${mostrar.map(([b, j]) => { const Q = `cfg.blocos.${j}`; return `<tr><td><b>${esc(b.nome)}</b></td><td>${inp(Q + '.comp', { cls: 'w-q' })}</td><td>${inp(Q + '.alt', { cls: 'w-q' })}</td><td>${inp(Q + '.esp', { cls: 'w-q' })}</td><td>${inp(Q + '.junta', { cls: 'w-q' })}</td><td class="num" data-o="pm${j}"></td><td class="num" data-o="ba${j}"></td><td class="num"><b data-o="bu${j}"></b></td></tr>`; }).join('')}
   </tbody></table></div><p class="muted small" style="margin:8px 0 0">* Com ${fmt(S.cfg.perdas.blocos, 0)} % de perdas. Outros tipos de bloco acrescentam-se em Definições.</p></section>`;
-  const bar = `<div class="bar"><button class="btn" data-act="ifc">Importar IFC do ArchiCAD</button>
+  const bar = `<div class="bar"><button class="btn" data-act="ifc">Importar IFC do ArchiCAD</button><button class="link" data-act="ajudaIfc">Como exportar do ArchiCAD?</button>
    <span class="muted small">Altura para todas (m):</span><input id="bulkAlt" class="w-d" inputmode="decimal" placeholder="3,00"><button class="btn sec" data-act="altTodas">Aplicar</button>
    <select id="bulkBl">${blocoOpts().map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select><button class="btn sec" data-act="blTodas">Bloco para todas</button></div>`;
   const rows = o.paredes.map((p, j) => {
@@ -1059,12 +1059,33 @@ function modal(html) { const m = $('#modal'); m.innerHTML = `<div class="mbox" r
 function fecharModal() { $('#modal').hidden = true; $('#modal').innerHTML = ''; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') fecharModal(); });
 
+// Passos para criar o IFC no ArchiCAD (o .pln é um formato fechado que só o ArchiCAD abre)
+const PASSOS_IFC = `<ol class="passos">
+  <li>Abra o projeto no <b>ArchiCAD</b>.</li>
+  <li>Menu <b>Ficheiro → Guardar como…</b></li>
+  <li>Em <b>Tipo</b> (ou «Guardar como tipo»), escolha <b>IFC (*.ifc)</b>. Não escolha o IFC comprimido (ifcZIP).</li>
+  <li>Em <b>Tradutor</b>, deixe o geral (<i>General Translator</i>) e clique em <b>Guardar</b>.</li>
+  <li>Passe o ficheiro <b>.ifc</b> para o telemóvel (WhatsApp, email, Google Drive ou cabo) ou use-o no PC.</li>
+  <li>Aqui no programa: <b>Estrutura → Importar IFC do ArchiCAD</b> e escolha o ficheiro .ifc.</li>
+</ol>`;
+function ajudaIfc(titulo, intro) {
+  modal(`<h2>${titulo}</h2>${intro ? `<p>${intro}</p>` : ''}${PASSOS_IFC}<p class="muted small">Demora poucos segundos e o projeto original (.pln) não muda.</p>
+  <div class="row end"><button class="btn sec" data-act="fecharModal">Fechar</button><button class="btn" data-act="ifc">Escolher o ficheiro IFC</button></div>`);
+}
 $('#f-ifc').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  if (['pln', 'pla', 'tpl', 'plt', 'bpn', 'mod'].includes(ext)) return ajudaIfc('Este é um ficheiro do ArchiCAD (.' + ext + ')', 'O formato do ArchiCAD é fechado: só o próprio ArchiCAD o consegue abrir. Guarde o projeto em <b>IFC</b> e importe esse ficheiro:');
+  if (['ifczip', 'zip', 'ifcxml'].includes(ext)) return ajudaIfc('Este IFC está comprimido (.' + ext + ')', 'O programa lê o IFC normal. Guarde de novo, escolhendo <b>IFC (*.ifc)</b>:');
+  if (['dwg', 'dxf', 'pdf', 'skp', 'rvt'].includes(ext)) return ajudaIfc('Este ficheiro não é um IFC (.' + ext + ')', 'O programa só lê modelos <b>IFC</b>, que tem as paredes, pilares e lajes com as medidas. Guarde o projeto do ArchiCAD em IFC:');
   modal(`<h2>A ler ${esc(f.name)}…</h2><p class="muted">Um modelo grande pode demorar alguns segundos.</p>`);
   await new Promise(r => setTimeout(r, 60));
-  try { const R = IFC.analyze(await f.text()); pendIfc = { R, nome: f.name }; mostrarIfc(); }
-  catch (err) { modal(`<h2>Não foi possível ler o ficheiro</h2><p>${esc(err.message)}</p><div class="row end"><button class="btn" data-act="fecharModal">Fechar</button></div>`); }
+  try {
+    const txt = await f.text();
+    if (!/ISO-10303-21/.test(txt.slice(0, 2000))) return ajudaIfc('Este ficheiro não é um IFC', `«${esc(f.name)}» não tem o formato IFC. Guarde o projeto do ArchiCAD em IFC:`);
+    const R = IFC.analyze(txt); pendIfc = { R, nome: f.name }; mostrarIfc();
+  }
+  catch (err) { modal(`<h2>Não foi possível ler o ficheiro</h2><p>${esc(err.message)}</p>${PASSOS_IFC}<div class="row end"><button class="btn" data-act="fecharModal">Fechar</button></div>`); }
 });
 function mostrarIfc() {
   const { R, nome } = pendIfc; const o = curObra();
@@ -1302,7 +1323,8 @@ document.addEventListener('click', async e => {
     case 'classeTodos': o.elementos.forEach(e => e.classe = o.classe); toast(`Classe ${o.classe} aplicada a todos os elementos.`); break;
     case 'altTodas': { const v = toNum($('#bulkAlt').value); if (!(v > 0)) { toast('Escreva uma altura.'); return; } o.paredes.forEach(p => { if (p.incluir !== false) p.alt = v; }); toast(`Altura de ${fmt(v, 2)} m aplicada às paredes incluídas.`); break; }
     case 'blTodas': { const v = $('#bulkBl').value; o.paredes.forEach(p => { if (p.incluir !== false) p.bloco = v; }); toast('Bloco aplicado às paredes incluídas.'); break; }
-    case 'ifc': $('#f-ifc').click(); return;
+    case 'ifc': fecharModal(); $('#f-ifc').click(); return;
+    case 'ajudaIfc': ajudaIfc('Como exportar do ArchiCAD'); return;
     case 'confirmIfc': aplicarIfc(); return;
     case 'fecharModal': fecharModal(); return;
     case 'exportar': exportar(); return;
