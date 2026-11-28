@@ -17,6 +17,9 @@ a{color:var(--blue)}
 .sync.ok i{background:#1E9E5A}.sync.pend i{background:#E8A317}.sync.err i{background:#D93025}
 .err{color:var(--red)}
 @media (max-width:560px){#nav a.sync span{display:none}#nav a.sync{padding:7px 9px}#nav a.sync.anon span{display:inline}}
+.doc-q th{font-size:12px;color:#555;font-weight:600;text-align:right;padding:6px 4px;border-bottom:1px solid #E6E6E6;white-space:nowrap}
+.doc-q th:first-child{text-align:left}
+.doc-q td.q{text-align:right;white-space:nowrap;color:#333;width:auto}
 .passos{margin:12px 0;padding-left:22px;line-height:1.55}
 .passos li{margin:6px 0}
 /* ecrã de boas-vindas (entrar na conta) */

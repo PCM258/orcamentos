@@ -3,7 +3,7 @@
    Honorários de projeto (descontos, proposta, pagamentos e recibos), estrutura em betão por traço,
    alvenaria por tipo de bloco, portas e janelas, materiais por piso e mão de obra em meticais.
    Dados no próprio aparelho; exportar/importar para partilhar. */
-const VERSAO = '0.6.2';
+const VERSAO = '0.6.3';
 const KEY = 'pcorc.v1';
 const LOGO_PADRAO = 'icons/logo-empresa.webp'; // logotipo da 301 Group, usado quando não há outro carregado
 let S;            // estado
@@ -472,11 +472,11 @@ function curObra() { const i = curIdx(); return i >= 0 ? S.obras[i] : null; }
 function render() {
   const [v, id, tab, extra] = route(); outs = null; let html;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (v === 'obra' ? '' : (v || ''))));
-  document.body.classList.toggle('modo-doc', v === 'obra' && (tab === 'recibo' || tab === 'propdoc'));
+  document.body.classList.toggle('modo-doc', v === 'obra' && (tab === 'recibo' || tab === 'propdoc' || tab === 'orcdoc'));
   if (v === 'obra') {
     const i = S.obras.findIndex(o => o.id === id);
     if (i < 0) { location.hash = '#/'; return; }
-    html = tab === 'recibo' ? vRecibo(S.obras[i], extra) : tab === 'propdoc' ? vProposta(S.obras[i]) : tab === 'rapida' ? vRapida(i) : vObra(i, tab || 'dados');
+    html = tab === 'recibo' ? vRecibo(S.obras[i], extra) : tab === 'propdoc' ? vProposta(S.obras[i]) : tab === 'orcdoc' ? vOrcamento(S.obras[i]) : tab === 'rapida' ? vRapida(i) : vObra(i, tab || 'dados');
   } else if (v === 'precos') html = vPrecos();
   else if (v === 'definicoes') html = vDef();
   else if (v === 'conta') html = vConta();
@@ -616,7 +616,7 @@ function docHead(tipo, numero, data) {
   // Canto superior esquerdo: o logotipo da empresa (o carregado em Definições ou, por defeito, o da 301 Group)
   return `<header class="doc-h"><div><img class="doc-logo" src="${LOGO_PADRAO}" ${E.logo ? `data-img="${esc(E.logo)}" data-padrao="1"` : ''} alt="${esc(E.nome || 'Logotipo')}">
       <div class="doc-c">${[E.nuit && 'NUIT ' + esc(E.nuit), esc(E.tel), esc(E.email), esc(E.morada)].filter(Boolean).join(' · ')}</div></div>
-      <div class="doc-n"><span>${tipo}</span><b>Nº ${esc(numero || 'PROVISÓRIO')}</b><small>${fData(data)}</small></div></header>`;
+      <div class="doc-n"><span>${tipo}</span>${numero === null ? '' : `<b>Nº ${esc(numero || 'PROVISÓRIO')}</b>`}<small>${fData(data)}</small></div></header>`;
 }
 const docAviso = () => `<p class="muted small noprint">Toque em <b>Enviar PDF</b>: o programa cria o ficheiro PDF e abre a partilha do telemóvel, onde escolhe o WhatsApp (ou o email) e o cliente.${S.cfg.empresa.nome ? '' : ' Os dados da sua empresa preenchem-se em <a href="#/definicoes">Definições</a>.'}</p>`;
 function contaPag(o, p) {
@@ -721,6 +721,41 @@ function vProposta(o) {
     ${imgs.length > 1 ? `<div class="doc-imgs n${Math.min(imgs.length - 1, 4)}">${imgs.slice(1).map(id => `<figure><img data-img="${id}" alt="Render do projeto"></figure>`).join('')}</div>` : ''}
     <footer class="doc-f"><div class="ass"><span></span><small>${esc(E.nome || 'Assinatura')}</small></div><div class="ass"><span></span><small>Aceito a proposta — o cliente, data ___/___/______</small></div></footer>
     <p class="doc-r">Proposta ${esc(Pr.numero || '')}</p>
+  </article>`;
+}
+
+/* --- Orçamento da obra (documento para o cliente; a margem fica incluída nos preços) --- */
+function vOrcamento(o) {
+  const E = S.cfg.empresa, c = S.cfg, r = calcObra(o), k = 1 + (+o.margem || 0) / 100;
+  const casas = l => (l.un === 'un' || l.un === 'sacos' || l.un === 'kg' || l.un === 'dias' || l.un === 'vg') ? 0 : 2;
+  const linha = l => `<tr><td>${esc(l.nome)}</td><td class="q">${fmt(l.qtd, casas(l))} ${esc(l.un)}</td><td class="q">${mt(l.pu * k)}</td><td>${mt(l.tot * k)}</td></tr>`;
+  let n = 0; const sec = t => `<h3 class="doc-s">${++n}. ${t}</h3>`;
+  const tabela = (linhas, tot, rot) => `<table class="doc-t doc-v doc-q"><thead><tr><th>Descrição</th><th class="q">Quantidade</th><th class="q">Preço unit.</th><th>Total</th></tr></thead>
+    <tbody>${linhas.map(linha).join('')}<tr class="s"><td>${rot}</td><td></td><td></td><td>${mt(tot * k)}</td></tr></tbody></table>`;
+  const validade = +ou(o.proposta.validade, c.proposta.validade);
+  return `<div class="bar noprint"><a href="#/obra/${o.id}/resumo" class="btn sec">← Voltar</a><button class="btn" data-act="pdfOrcamento">Enviar PDF (WhatsApp, email…)</button><button class="btn sec" data-act="imprimir">Imprimir</button><button class="btn sec" data-act="copiar">Enviar como texto</button></div>
+  ${docAviso()}
+  <article class="doc">
+    ${docHead('ORÇAMENTO', null, hoje())}
+    <p class="doc-p">Exmo.(a) Sr.(a) <b>${esc(o.cliente || 'Cliente')}</b>,<br>apresentamos o orçamento para a construção de <b>${esc(o.nome || 'a obra')}</b>${o.local ? `, em ${esc(o.local)}` : ''}.</p>
+    <table class="doc-t"><tbody>
+      <tr><td>Cliente</td><td>${esc(o.cliente || '—')}</td></tr>
+      ${o.tel ? `<tr><td>Telefone</td><td>${esc(o.tel)}</td></tr>` : ''}
+      <tr><td>Obra</td><td>${esc(o.nome || '—')}${o.local ? ' — ' + esc(o.local) : ''}</td></tr>
+      ${r.area > 0 ? `<tr><td>Área de construção</td><td>${fmtA(r.area)} m²</td></tr>` : ''}
+    </tbody></table>
+    ${r.mat.length ? sec('Materiais') + tabela(r.mat, r.matTot, 'Total de materiais') : ''}
+    ${r.ab.length ? sec('Portas e janelas') + tabela(r.ab, r.abTot, 'Total de portas e janelas') : ''}
+    ${r.moTot > 0 ? sec('Mão de obra') + tabela(r.moL, r.moTot, 'Total de mão de obra') : ''}
+    ${r.ext.length ? sec('Outros custos') + tabela(r.ext, r.extTot, 'Total de outros custos') : ''}
+    ${sec('Valor da obra')}
+    <table class="doc-t doc-v"><tbody>
+      ${o.iva ? `<tr><td>Valor sem IVA</td><td>${mt(r.semIva)}</td></tr><tr><td>IVA (${fmt(c.iva, 0)} %)</td><td>${mt(r.iva)}</td></tr>` : ''}
+      <tr class="s grande"><td>Valor total da obra${o.iva ? ' (com IVA)' : ''}</td><td>${mt(r.total)}</td></tr>
+      ${r.area > 0 ? `<tr><td>Custo por m² (${fmtA(r.area)} m²)</td><td>${mt(r.porM2)}</td></tr>` : ''}
+    </tbody></table>
+    <p class="doc-mini">As quantidades já incluem as perdas normais de obra. Valores calculados com os preços de mercado de ${fData(hoje())}; podem variar com o preço dos materiais. Orçamento válido por ${fmtA(validade)} dias.</p>
+    <footer class="doc-f"><div class="ass"><span></span><small>${esc(E.nome || 'Assinatura')}</small></div><div class="ass"><span></span><small>Aceito o orçamento — o cliente, data ___/___/______</small></div></footer>
   </article>`;
 }
 
@@ -925,7 +960,7 @@ function tResumo(o) {
   ${o.iva ? `<tr><td>IVA (${fmt(c.iva, 0)} %)</td><td>${mt(r.iva)}</td></tr>` : ''}
   <tr class="t"><td>Total da obra</td><td>${mt(r.total)}</td></tr>
   </tbody></table></div></section>
-  <div class="row"><button class="btn" data-act="imprimir">Imprimir / guardar PDF</button><button class="btn sec" data-act="copiar">Copiar para WhatsApp</button></div>`;
+  <div class="row noprint"><button class="btn" data-act="pdfOrcamento">Enviar orçamento em PDF</button><a class="btn sec" href="#/obra/${o.id}/orcdoc">Ver orçamento</a><button class="btn sec" data-act="copiar">Enviar como texto</button><button class="btn sec" data-act="imprimir">Imprimir este resumo</button></div>`;
 }
 
 /* --- Preços --- */
@@ -1388,6 +1423,16 @@ document.addEventListener('click', async e => {
       const r = a === 'entrar' ? await SYNC.entrar(em, pw) : await SYNC.recuperar(em);
       b.disabled = false;
       if (r) { er.textContent = r; er.hidden = false; } else if (a === 'recuperar') toast('Enviámos um email para mudar a palavra-passe.'); else { toast('Bem-vindo! A sincronizar…'); try { localStorage.removeItem(SEM_CONTA); } catch (_) { } if (route()[0] === 'conta') location.hash = '#/'; else render(); }
+      return;
+    }
+    case 'pdfOrcamento': {
+      if (!(calcObra(o).total > 0)) { toast('O orçamento ainda está a zero: preencha a estrutura, a alvenaria ou a mão de obra.'); return; }
+      const rot = b.textContent; b.disabled = true; b.textContent = 'A preparar o PDF…';
+      try {
+        const file = await criarPDF(vOrcamento(o), nomeFicheiro('Orcamento', hoje(), o.cliente || o.nome));
+        await enviarFicheiro(file, `Orçamento — ${o.nome || ''} — ${S.cfg.empresa.nome}`);
+      } catch (err) { toast(err.message || 'Não foi possível criar o PDF.'); }
+      finally { b.disabled = false; b.textContent = rot; }
       return;
     }
     case 'pdfRecibo': case 'pdfProposta': {
