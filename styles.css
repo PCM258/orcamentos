@@ -186,3 +186,9 @@ details .tw{margin:0 -12px;padding:0 12px}
   .doc{border:0;box-shadow:none;padding:0;max-width:none}
   @page{margin:16mm}
 }
+/* mapa de quantidades */
+.doc-rolo{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.doc-tela{max-width:none;padding:26px 28px}
+.doc-tela .doc-s:first-of-type{margin-top:10px}
+@media (max-width:560px){.doc-tela{padding:16px}.doc-q td,.doc-q th{font-size:13px}}
+.pdf-palco .doc-rolo{overflow:visible}

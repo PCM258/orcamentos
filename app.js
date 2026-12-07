@@ -3,7 +3,7 @@
    Honorários de projeto (descontos, proposta, pagamentos e recibos), estrutura em betão por traço,
    alvenaria por tipo de bloco, portas e janelas, materiais por piso e mão de obra em meticais.
    Dados no próprio aparelho; exportar/importar para partilhar. */
-const VERSAO = '0.6.3';
+const VERSAO = '0.7.0';
 const KEY = 'pcorc.v1';
 const LOGO_PADRAO = 'icons/logo-empresa.webp'; // logotipo da 301 Group, usado quando não há outro carregado
 let S;            // estado
@@ -132,6 +132,8 @@ function defaults() {
       betao: { seco: 1.54, dens: 1440 },
       argSeco: 1.27,
       aco: { sapata: 60, pilar: 150, viga: 130, laje: 90, outro: 80 },
+      // repartição do aço por diâmetro (%), comprimento do varão e arame de amarrar (% do peso do aço)
+      varoes: { comp: 12, arame: 1.5, dist: { sapata: { 10: 40, 12: 60 }, pilar: { 6: 25, 12: 75 }, viga: { 6: 25, 12: 60, 16: 15 }, laje: { 8: 40, 10: 60 }, outro: { 10: 100 } } },
       perdas: { betao: 5, aco: 10, blocos: 5, argamassa: 10 },
       saco: 50,
       assent: { traco: [1, 6] },
@@ -169,6 +171,7 @@ function migrate(o) {
   const d = defaults();
   o.cfg = Object.assign({}, d.cfg, o.cfg || {});
   for (const k of ['honor', 'perdas', 'aco', 'betao', 'recibo', 'proposta']) o.cfg[k] = Object.assign({}, d.cfg[k], o.cfg[k] || {});
+  o.cfg.varoes = Object.assign({}, d.cfg.varoes, o.cfg.varoes || {}); o.cfg.varoes.dist = Object.assign({}, d.cfg.varoes.dist, o.cfg.varoes.dist || {});
   if (typeof o.cfg.empresa === 'string' || !o.cfg.empresa) o.cfg.empresa = Object.assign({}, d.cfg.empresa, { nome: o.cfg.empresa || '' });
   if (!o.cfg.empresa.nome) o.cfg.empresa.nome = d.cfg.empresa.nome; // nunca mostrar "O seu nome / empresa"
   if (!(o.cfg.classes || []).every(c => Array.isArray(c.traco))) o.cfg.classes = defClasses();        // versão 0.1 → traços
@@ -472,11 +475,11 @@ function curObra() { const i = curIdx(); return i >= 0 ? S.obras[i] : null; }
 function render() {
   const [v, id, tab, extra] = route(); outs = null; let html;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (v === 'obra' ? '' : (v || ''))));
-  document.body.classList.toggle('modo-doc', v === 'obra' && (tab === 'recibo' || tab === 'propdoc' || tab === 'orcdoc'));
+  document.body.classList.toggle('modo-doc', v === 'obra' && (tab === 'recibo' || tab === 'propdoc' || tab === 'orcdoc' || tab === 'mapadoc'));
   if (v === 'obra') {
     const i = S.obras.findIndex(o => o.id === id);
     if (i < 0) { location.hash = '#/'; return; }
-    html = tab === 'recibo' ? vRecibo(S.obras[i], extra) : tab === 'propdoc' ? vProposta(S.obras[i]) : tab === 'orcdoc' ? vOrcamento(S.obras[i]) : tab === 'rapida' ? vRapida(i) : vObra(i, tab || 'dados');
+    html = tab === 'recibo' ? vRecibo(S.obras[i], extra) : tab === 'propdoc' ? vProposta(S.obras[i]) : tab === 'orcdoc' ? vOrcamento(S.obras[i]) : tab === 'mapadoc' ? vMapa(S.obras[i]) : tab === 'rapida' ? vRapida(i) : vObra(i, tab || 'dados');
   } else if (v === 'precos') html = vPrecos();
   else if (v === 'definicoes') html = vDef();
   else if (v === 'conta') html = vConta();
@@ -512,7 +515,7 @@ function vObras() {
   <p class="muted small">PC Orçamentos ${VERSAO}</p>`;
 }
 
-const TABS = [['dados', 'Dados'], ['projeto', 'Projeto'], ['estrutura', 'Estrutura'], ['alvenaria', 'Alvenaria'], ['mo', 'Mão de obra'], ['resumo', 'Resumo'], ['proposta', 'Proposta']];
+const TABS = [['dados', 'Dados'], ['projeto', 'Projeto'], ['estrutura', 'Estrutura'], ['alvenaria', 'Alvenaria'], ['mo', 'Mão de obra'], ['resumo', 'Resumo'], ['quant', 'Quantidades'], ['proposta', 'Proposta']];
 function vObra(i, tab) {
   const o = S.obras[i], P = `obras.${i}`;
   outs = () => ({ titulo: o.nome || 'Sem nome', total: mt0(calcObra(o).total) });
@@ -520,7 +523,7 @@ function vObra(i, tab) {
   const alt = mt_ && mt_.por ? `<small class="muted">Última alteração: ${esc(mt_.por)}${mt_.em ? ' · ' + mt_.em.toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</small>` : '';
   const head = `<div class="head"><div><a href="#/" class="back">← Obras</a>${o.rapida ? ` <a href="#/obra/${o.id}/rapida" class="back">· Voltar à proposta rápida</a>` : ''}<h1 data-o="titulo"></h1>${alt}</div><div class="tot"><small>Total da obra</small><b data-o="total"></b></div></div>`;
   const tabs = `<nav class="tabs">${TABS.map(([k, t]) => `<a href="#/obra/${o.id}/${k}" class="${k === tab ? 'on' : ''}">${t}</a>`).join('')}</nav>`;
-  const f = { dados: tDados, projeto: tProjeto, estrutura: tEstrutura, alvenaria: tAlvenaria, mo: tMO, resumo: tResumo, proposta: tProposta }[tab] || tDados;
+  const f = { dados: tDados, projeto: tProjeto, estrutura: tEstrutura, alvenaria: tAlvenaria, mo: tMO, resumo: tResumo, quant: tQuant, proposta: tProposta }[tab] || tDados;
   return head + tabs + f(o, P);
 }
 
@@ -721,6 +724,115 @@ function vProposta(o) {
     ${imgs.length > 1 ? `<div class="doc-imgs n${Math.min(imgs.length - 1, 4)}">${imgs.slice(1).map(id => `<figure><img data-img="${id}" alt="Render do projeto"></figure>`).join('')}</div>` : ''}
     <footer class="doc-f"><div class="ass"><span></span><small>${esc(E.nome || 'Assinatura')}</small></div><div class="ass"><span></span><small>Aceito a proposta — o cliente, data ___/___/______</small></div></footer>
     <p class="doc-r">Proposta ${esc(Pr.numero || '')}</p>
+  </article>`;
+}
+
+/* --- Mapa de quantidades (por categoria, para pedir preços, comprar e controlar a obra) --- */
+const DIAMS = [6, 8, 10, 12, 16, 20];
+const NOME_TIPO = { sapata: 'Sapatas', pilar: 'Pilares', viga: 'Vigas', laje: 'Lajes', outro: 'Outros elementos' };
+const kgPorMetro = d => 0.00617 * d * d; // kg/m de varão (Ø em mm): Ø12 = 0,888 kg/m
+function mapaQuant(o) {
+  const c = S.cfg, r = calcObra(o), kA = 1 + c.perdas.aco / 100;
+  const tipos = {};
+  for (const e of o.elementos) {
+    if (e.incluir === false) continue;
+    const g = geomEl(e), n = +e.n || 0, t = tipos[e.tipo] || (tipos[e.tipo] = { n: 0, vol: 0, cofr: 0, aco: 0 });
+    t.n += n; t.vol += g.vol * n; t.cofr += g.cofr * n; t.aco += g.vol * n * (+c.aco[e.tipo] || 0) * kA;
+  }
+  // aço de cada elemento repartido pelos diâmetros (estimativa editável em Definições)
+  const V = c.varoes, porD = {};
+  for (const [tipo, t] of Object.entries(tipos)) {
+    const d = (V.dist && V.dist[tipo]) || { 10: 100 };
+    const soma = Object.values(d).reduce((a, x) => a + (+x || 0), 0);
+    if (!soma) continue;
+    for (const [diam, pct] of Object.entries(d)) if (+pct > 0) porD[diam] = (porD[diam] || 0) + t.aco * (+pct) / soma;
+  }
+  const comp = +V.comp || 12;
+  const varoes = Object.keys(porD).map(Number).sort((a, b) => a - b).map(d => ({ d, kg: porD[d], barras: Math.ceil(porD[d] / (kgPorMetro(d) * comp) - 1e-9) }));
+  return { r, tipos, varoes, comp, arame: r.aco * (+V.arame || 0) / 100 };
+}
+function corpoMapa(o) {
+  const { r, tipos, varoes, comp, arame } = mapaQuant(o), c = S.cfg, pd = c.perdas, sc = c.saco || 50;
+  let n = 0; const sec = t => `<h3 class="doc-s">${++n}. ${t}</h3>`;
+  const linha = (cels, cls = '') => `<tr class="${cls}">${cels.map((x, i) => `<td${i && i < cels.length - 1 ? ' class="q"' : ''}>${x}</td>`).join('')}</tr>`;
+  const tabela = (cab, linhas, total) => `<div class="doc-rolo"><table class="doc-t doc-v doc-q"><thead><tr>${cab.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}${total ? linha(total, 's') : ''}</tbody></table></div>`;
+  const nota = t => `<p class="doc-mini">${t}</p>`;
+  let h = `<p class="doc-mini" style="margin:0 0 6px">Quantidades com perdas de obra: betão ${fmtA(pd.betao)} %, aço ${fmtA(pd.aco)} %, blocos ${fmtA(pd.blocos)} %, argamassa ${fmtA(pd.argamassa)} %.</p>`;
+  // 1. Estrutura em betão
+  const ordem = ['sapata', 'pilar', 'viga', 'laje', 'outro'].filter(t => tipos[t]);
+  if (ordem.length) {
+    h += sec('Estrutura em betão') + tabela(['Elemento', 'Peças', 'Betão', 'Cofragem', 'Aço'],
+      ordem.map(t => { const x = tipos[t]; return linha([NOME_TIPO[t], fmtA(x.n), `${fmt(x.vol, 2)} m³`, `${fmt(x.cofr, 2)} m²`, `${fmt(x.aco, 0)} kg`]); }),
+      ['Total', '', `${fmt(r.vol, 2)} m³`, `${fmt(r.cofr, 2)} m²`, `${fmt(r.aco, 0)} kg`]) + nota('Betão e cofragem sem perdas; aço já com perdas.');
+  }
+  // 2. Betão: cimento, areia e brita
+  if (r.classesR.length) {
+    h += sec('Betão: cimento, areia e brita') + tabela(['Classe e traço', 'Betão*', 'Cimento', 'Areia', 'Brita', 'Água'],
+      r.classesR.map(x => linha([`${esc(x.id)} · ${esc(x.antiga)} · ${traco(x.traco)}`, `${fmt(x.volP, 2)} m³`, `${fmt(x.cim / sc, 1)} sacos`, `${fmt(x.areia, 2)} m³`, `${fmt(x.brita, 2)} m³`, `${fmt(x.agua * 1000, 0)} L`])),
+      r.classesR.length > 1 ? ['Total', `${fmt(r.classesR.reduce((a, x) => a + x.volP, 0), 2)} m³`, `${fmt(r.cimB / sc, 1)} sacos`, `${fmt(r.areiaB, 2)} m³`, `${fmt(r.brita, 2)} m³`, `${fmt(r.agua * 1000, 0)} L`] : null) + nota(`* Volume com ${fmtA(pd.betao)} % de perdas. Sacos de cimento de ${fmtA(sc)} kg.`);
+  }
+  // 3. Varões
+  if (varoes.length) {
+    h += sec('Aço: varões') + tabela(['Diâmetro', 'Peso', `Varões de ${fmtA(comp)} m`],
+      [...varoes.map(v => linha([`Varão Ø${v.d}`, `${fmt(v.kg, 0)} kg`, `${fmt(v.barras, 0)} un`])), ...(arame > 0 ? [linha(['Arame recozido (para amarrar)', `${fmt(arame, 1)} kg`, '—'])] : [])],
+      ['Total de aço', `${fmt(r.aco, 0)} kg`, `${fmt(varoes.reduce((a, v) => a + v.barras, 0), 0)} un`]) + nota('A divisão por diâmetro é uma estimativa (ajustável em Definições → Varões). Confirme com o projeto de estruturas.');
+  }
+  // 4. Alvenaria
+  const bl = Object.entries(r.porBloco);
+  if (bl.length) {
+    h += sec('Alvenaria: blocos') + tabela(['Bloco', 'Área de parede', 'Unidades'],
+      bl.map(([id, q]) => { const b = bloco(id); return linha([`${esc(b.nome)} (${fmtA(b.comp)}×${fmtA(b.alt)}×${fmtA(b.esp)} cm)`, `${fmt(q.area, 2)} m²`, `${fmt(q.unP, 0)} un`]); }),
+      bl.length > 1 ? ['Total', `${fmt(r.areaAlv, 2)} m²`, `${fmt(bl.reduce((a, [, q]) => a + q.unP, 0), 0)} un`] : null);
+  }
+  // 5. Argamassas e cimento
+  if (r.ass.vol > 0 || r.reb.vol > 0) {
+    h += sec('Argamassas: cimento e areia') + tabela(['Argamassa', 'Área', 'Volume', 'Cimento', 'Areia'], [
+      ...(r.ass.vol > 0 ? [linha([`Assentamento de blocos (traço ${traco(c.assent.traco)})`, `${fmt(r.areaAlv, 2)} m²`, `${fmt(r.ass.vol, 2)} m³`, `${fmt(r.ass.cim / sc, 1)} sacos`, `${fmt(r.ass.areia, 2)} m³`])] : []),
+      ...(r.reb.vol > 0 ? [linha([`Reboco ${fmtA(c.reboco.esp)} cm (traço ${traco(c.reboco.traco)})`, `${fmt(r.areaReb, 2)} m²`, `${fmt(r.reb.vol, 2)} m³`, `${fmt(r.reb.cim / sc, 1)} sacos`, `${fmt(r.reb.areia, 2)} m³`])] : [])],
+      ['Total', '', `${fmt(r.ass.vol + r.reb.vol, 2)} m³`, `${fmt((r.ass.cim + r.reb.cim) / sc, 1)} sacos`, `${fmt(r.ass.areia + r.reb.areia, 2)} m³`]);
+  }
+  // 6. Portas e janelas
+  if (r.ab.length) h += sec('Portas e janelas') + tabela(['Descrição', 'Quantidade'], r.ab.map(x => linha([esc(x.nome), `${fmt(x.qtd, 0)} un`])));
+  // 7. Lista de compras (tudo somado)
+  const compras = [];
+  if (r.sacos) compras.push(['Cimento', `${fmt(r.sacos, 0)} sacos`, `${fmt(r.cimKg, 0)} kg (betão e argamassas)`]);
+  if (r.areia > 0) compras.push(['Areia', `${fmt(r.areia, 2)} m³`, 'betão e argamassas']);
+  if (r.brita > 0) compras.push(['Brita (pedra)', `${fmt(r.brita, 2)} m³`, '']);
+  varoes.forEach(v => compras.push([`Varão Ø${v.d} (${fmtA(comp)} m)`, `${fmt(v.barras, 0)} un`, `${fmt(v.kg, 0)} kg`]));
+  if (arame > 0) compras.push(['Arame recozido', `${fmt(Math.ceil(arame), 0)} kg`, '']);
+  bl.forEach(([id, q]) => compras.push([esc(bloco(id).nome), `${fmt(q.unP, 0)} un`, '']));
+  if (r.cofr > 0) compras.push(['Cofragem (tábuas/painéis)', `${fmt(r.cofr, 2)} m²`, 'área a cofrar']);
+  if (r.agua > 0) compras.push(['Água', `${fmt(r.agua, 2)} m³`, '']);
+  r.ab.forEach(x => compras.push([esc(x.nome), `${fmt(x.qtd, 0)} un`, '']));
+  if (compras.length) h += sec('Lista de compras') + tabela(['Material', 'Quantidade', 'Observação'], compras.map(x => linha(x)));
+  // 8. Por piso
+  const PS = calcPisos(o);
+  if (PS.length > 1) {
+    h += sec('Materiais por piso') + tabela(['Piso', 'Betão', 'Cimento', 'Areia', 'Brita', 'Aço', 'Blocos'],
+      PS.map(({ piso, r: x }) => linha([esc(piso), `${fmt(x.vol, 2)} m³`, `${fmt(x.sacos, 0)} sacos`, `${fmt(x.areia, 2)} m³`, `${fmt(x.brita, 2)} m³`, `${fmt(Math.ceil(x.aco), 0)} kg`, `${fmt(Object.values(x.porBloco).reduce((a, q) => a + (q.unP || 0), 0), 0)} un`]))) + nota('Arredondado em cada piso: a soma pode passar ligeiramente o total.');
+  }
+  return h;
+}
+const mapaVazio = o => !o.elementos.some(e => e.incluir !== false) && !o.paredes.some(p => p.incluir !== false) && !o.aberturas.some(x => x.incluir !== false);
+function tQuant(o) {
+  return info('<b>Mapa de quantidades:</b> todos os materiais da obra arrumados por categoria (estrutura, betão, varões, alvenaria, argamassas, portas e janelas) e, no fim, a <b>lista de compras</b> com tudo somado. Pode enviá-lo em PDF ao fornecedor ou ao empreiteiro.')
+    + (mapaVazio(o) ? '<div class="warn">Ainda não há quantidades: preencha a Estrutura e a Alvenaria, ou importe o IFC do ArchiCAD.</div>'
+      : `<div class="row noprint" style="margin-bottom:14px"><button class="btn" data-act="pdfMapa">Enviar mapa em PDF</button><a class="btn sec" href="#/obra/${o.id}/mapadoc">Ver documento</a></div>
+      <article class="doc doc-tela">${corpoMapa(o)}</article>`);
+}
+function vMapa(o) {
+  const E = S.cfg.empresa, r = calcObra(o);
+  return `<div class="bar noprint"><a href="#/obra/${o.id}/quant" class="btn sec">← Voltar</a><button class="btn" data-act="pdfMapa">Enviar PDF (WhatsApp, email…)</button><button class="btn sec" data-act="imprimir">Imprimir</button></div>
+  ${docAviso()}
+  <article class="doc">
+    ${docHead('MAPA DE QUANTIDADES', null, hoje())}
+    <table class="doc-t"><tbody>
+      <tr><td>Obra</td><td>${esc(o.nome || '—')}${o.local ? ' — ' + esc(o.local) : ''}</td></tr>
+      ${o.cliente ? `<tr><td>Cliente</td><td>${esc(o.cliente)}</td></tr>` : ''}
+      ${r.area > 0 ? `<tr><td>Área de construção</td><td>${fmtA(r.area)} m²</td></tr>` : ''}
+    </tbody></table>
+    ${corpoMapa(o)}
+    <p class="doc-r">Mapa de quantidades · ${esc(E.nome || '')} · ${fData(hoje())}</p>
   </article>`;
 }
 
@@ -991,6 +1103,7 @@ function vDef() {
     const a = dosArg(S.cfg.assent.traco), r = dosArg(S.cfg.reboco.traco);
     m.argA = `${fmt(a.cim, 0)} kg de cimento e ${fmt(a.areia, 2)} m³ de areia por m³`; m.argR = `${fmt(r.cim, 0)} kg de cimento e ${fmt(r.areia, 2)} m³ de areia por m³`;
     S.cfg.blocos.forEach((b, j) => { m['bp' + j] = fmt(blocoGeo(b).porM2, 2); });
+    Object.keys(NOME_TIPO).forEach(t => { const sm = Object.values(S.cfg.varoes.dist[t] || {}).reduce((a, x) => a + (+x || 0), 0); m['vs-' + t] = fmtA(sm) + ' %' + (Math.abs(sm - 100) > 0.01 ? ' ⚠' : ''); });
     return m;
   };
   const esc_ = E.map((e, j) => `<tr><td>${j === E.length - 1 ? '<span data-o="escLast"></span>' : `Até ${inp(`cfg.honor.escaloes.${j}.ate`, { cls: 'w-d' })} m²`}</td><td>${inp(`cfg.honor.escaloes.${j}.preco`, { cls: 'w-d' })} MT/m²</td><td>${E.length > 1 ? `<button class="ic" data-act="del" data-p="cfg.honor.escaloes.${j}" aria-label="Apagar">×</button>` : ''}</td></tr>`).join('');
@@ -1034,6 +1147,13 @@ function vDef() {
   <section class="box"><h2>Tipos de bloco</h2><div class="tw"><table><thead><tr><th>Nome</th><th>Comp. (cm)</th><th>Alt. (cm)</th><th>Esp. (cm)</th><th>Junta (cm)</th><th class="num">Unid./m²</th><th></th></tr></thead><tbody>
   ${S.cfg.blocos.map((b, j) => { const Q = `cfg.blocos.${j}`; return `<tr><td>${inp(Q + '.nome', { num: false, cls: 'w-n' })}</td><td>${inp(Q + '.comp', { cls: 'w-q' })}</td><td>${inp(Q + '.alt', { cls: 'w-q' })}</td><td>${inp(Q + '.esp', { cls: 'w-q' })}</td><td>${inp(Q + '.junta', { cls: 'w-q' })}</td><td class="num" data-o="bp${j}"></td><td>${S.cfg.blocos.length > 1 ? `<button class="ic" data-act="del" data-p="${Q}" aria-label="Apagar">×</button>` : ''}</td></tr>`; }).join('')}
   </tbody></table></div><button class="btn sec sm" data-act="addBloco">+ Adicionar bloco</button><p class="muted small">O preço de cada bloco está em Preços.</p></section>
+
+  <section class="box"><h2>Varões (aço por diâmetro)</h2>
+  <p class="muted small">Como se reparte o aço de cada elemento pelos diâmetros, para o mapa de quantidades e a lista de compras. É uma estimativa: ajuste ao seu projeto de estruturas. Cada linha deve somar 100 %.</p>
+  <div class="grid2">${fld('Comprimento de cada varão (m)', inp('cfg.varoes.comp'))}${fld('Arame recozido (% do peso do aço)', inp('cfg.varoes.arame'))}</div>
+  <div class="tw" style="margin-top:12px"><table><thead><tr><th>Elemento</th>${DIAMS.map(d => `<th>Ø${d} (%)</th>`).join('')}<th class="num">Soma</th></tr></thead><tbody>
+  ${Object.keys(NOME_TIPO).map(t => `<tr><td>${NOME_TIPO[t]}</td>${DIAMS.map(d => `<td>${inp(`cfg.varoes.dist.${t}.${d}`, { cls: 'w-q', zeroVazio: true })}</td>`).join('')}<td class="num" data-o="vs-${t}"></td></tr>`).join('')}
+  </tbody></table></div></section>
 
   <section class="box"><h2>Aço e perdas</h2><div class="grid2">
   ${fld('Aço em sapatas (kg/m³)', inp('cfg.aco.sapata'))}${fld('Aço em pilares (kg/m³)', inp('cfg.aco.pilar'))}${fld('Aço em vigas (kg/m³)', inp('cfg.aco.viga'))}${fld('Aço em lajes (kg/m³)', inp('cfg.aco.laje'))}${fld('Aço noutros elementos (kg/m³)', inp('cfg.aco.outro'))}
@@ -1423,6 +1543,14 @@ document.addEventListener('click', async e => {
       const r = a === 'entrar' ? await SYNC.entrar(em, pw) : await SYNC.recuperar(em);
       b.disabled = false;
       if (r) { er.textContent = r; er.hidden = false; } else if (a === 'recuperar') toast('Enviámos um email para mudar a palavra-passe.'); else { toast('Bem-vindo! A sincronizar…'); try { localStorage.removeItem(SEM_CONTA); } catch (_) { } if (route()[0] === 'conta') location.hash = '#/'; else render(); }
+      return;
+    }
+    case 'pdfMapa': {
+      if (mapaVazio(o)) { toast('Ainda não há quantidades nesta obra.'); return; }
+      const rot = b.textContent; b.disabled = true; b.textContent = 'A preparar o PDF…';
+      try { const file = await criarPDF(vMapa(o), nomeFicheiro('Mapa-quantidades', hoje(), o.nome || o.cliente)); await enviarFicheiro(file, `Mapa de quantidades — ${o.nome || ''} — ${S.cfg.empresa.nome}`); }
+      catch (err) { toast(err.message || 'Não foi possível criar o PDF.'); }
+      finally { b.disabled = false; b.textContent = rot; }
       return;
     }
     case 'pdfOrcamento': {
