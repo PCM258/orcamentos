@@ -3,7 +3,7 @@
    Honorários de projeto (descontos, proposta, pagamentos e recibos), estrutura em betão por traço,
    alvenaria por tipo de bloco, portas e janelas, materiais por piso e mão de obra em meticais.
    Dados no próprio aparelho; exportar/importar para partilhar. */
-const VERSAO = '0.7.0';
+const VERSAO = '0.7.1';
 const KEY = 'pcorc.v1';
 const LOGO_PADRAO = 'icons/logo-empresa.webp'; // logotipo da 301 Group, usado quando não há outro carregado
 let S;            // estado
@@ -133,7 +133,7 @@ function defaults() {
       argSeco: 1.27,
       aco: { sapata: 60, pilar: 150, viga: 130, laje: 90, outro: 80 },
       // repartição do aço por diâmetro (%), comprimento do varão e arame de amarrar (% do peso do aço)
-      varoes: { comp: 12, arame: 1.5, dist: { sapata: { 10: 40, 12: 60 }, pilar: { 6: 25, 12: 75 }, viga: { 6: 25, 12: 60, 16: 15 }, laje: { 8: 40, 10: 60 }, outro: { 10: 100 } } },
+      varoes: { v: 2, comp: 5.5, arame: 1.5, dist: { sapata: { 10: 40, 12: 60 }, pilar: { 6: 25, 12: 75 }, viga: { 6: 25, 12: 60, 16: 15 }, laje: { 8: 40, 10: 60 }, outro: { 10: 100 } } },
       perdas: { betao: 5, aco: 10, blocos: 5, argamassa: 10 },
       saco: 50,
       assent: { traco: [1, 6] },
@@ -171,7 +171,9 @@ function migrate(o) {
   const d = defaults();
   o.cfg = Object.assign({}, d.cfg, o.cfg || {});
   for (const k of ['honor', 'perdas', 'aco', 'betao', 'recibo', 'proposta']) o.cfg[k] = Object.assign({}, d.cfg[k], o.cfg[k] || {});
+  const vAntigo = !(o.cfg.varoes && o.cfg.varoes.v >= 2);
   o.cfg.varoes = Object.assign({}, d.cfg.varoes, o.cfg.varoes || {}); o.cfg.varoes.dist = Object.assign({}, d.cfg.varoes.dist, o.cfg.varoes.dist || {});
+  if (vAntigo) { if (+o.cfg.varoes.comp === 12) o.cfg.varoes.comp = 5.5; o.cfg.varoes.v = 2; } // 0.7.1: no mercado local os varões têm 5 a 5,5 m
   if (typeof o.cfg.empresa === 'string' || !o.cfg.empresa) o.cfg.empresa = Object.assign({}, d.cfg.empresa, { nome: o.cfg.empresa || '' });
   if (!o.cfg.empresa.nome) o.cfg.empresa.nome = d.cfg.empresa.nome; // nunca mostrar "O seu nome / empresa"
   if (!(o.cfg.classes || []).every(c => Array.isArray(c.traco))) o.cfg.classes = defClasses();        // versão 0.1 → traços
@@ -747,7 +749,7 @@ function mapaQuant(o) {
     if (!soma) continue;
     for (const [diam, pct] of Object.entries(d)) if (+pct > 0) porD[diam] = (porD[diam] || 0) + t.aco * (+pct) / soma;
   }
-  const comp = +V.comp || 12;
+  const comp = +V.comp || 5.5;
   const varoes = Object.keys(porD).map(Number).sort((a, b) => a - b).map(d => ({ d, kg: porD[d], barras: Math.ceil(porD[d] / (kgPorMetro(d) * comp) - 1e-9) }));
   return { r, tipos, varoes, comp, arame: r.aco * (+V.arame || 0) / 100 };
 }

@@ -1,6 +1,6 @@
 // Funciona sem internet: tenta a rede primeiro (para receber atualizações) e usa a cópia guardada quando não há ligação.
 // Os módulos do Firebase (gstatic, com versão fixa no endereço) ficam guardados para abrir sem internet.
-const CACHE = 'pcorc-v11';
+const CACHE = 'pcorc-v12';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'ifc.js', 'sync.js', 'firebase-config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/logo-empresa.webp',
   'vendor/html2canvas-1.4.1.min.js', 'vendor/jspdf-4.2.1.umd.min.js'];
